@@ -1,551 +1,163 @@
+# PIG-JEPA: 物理一元论与实用信息增益驱动的四时间尺度世界模型
 
-🆕 **[2026-03-16]:** :fire: V-JEPA 2.1 is released :fire: A new familly of models trained with a novel recipe that learns high quality and temporolly consistent dense features !!!
+**Physical-Monism Pragmatic Information Gain JEPA (PIG-JEPA)** 是一套以**物理一元论（Physical Monism）**、**实用信息增益（Pragmatic Information Gain, PIG）**、**四时间尺度奇异摄动解耦**与**非平衡热力学约束**为核心的新型世界模型框架。
 
-**[2025-06-25]:** V-JEPA 2 is released. [[`Blog`](https://ai.meta.com/blog/v-jepa-2-world-model-benchmarks)]
+本项目在底层视频编码与动作条件预测骨干上兼容并复用 Meta 官方 `V-JEPA 2 / V-JEPA 2-AC`，在其之上对**物理流形组织、快环动力学反演融合、任务自适应度量门控、惊喜门控在线可塑性、热力学预算与双重证伪元演化、以及潜空间风险感知规划**进行了系统性重构。
 
+## 核心创新与设计理念
 
-# V-JEPA 2: Self-Supervised Video Models Enable Understanding, Prediction and Planning
+标准 JEPA（如 I-JEPA / V-JEPA 2）聚焦于被动表征预测，在面向开放世界具身智能体时存在四个根本瓶颈：任务与物理表征割裂、多层耦合闭环震荡、面对无关高熵噪声（Noisy-TV）或任务突变时特征选择失效、以及缺乏遮挡鲁棒性与热力学生存约束。**PIG-JEPA** 围绕以下四大理论支柱给出统一解法：
 
-### [Meta FAIR](https://ai.meta.com/research/)
+### 1. 物理一元论（Physical Monism）
 
-Mahmoud Assran∗, Adrien Bardes∗, David Fan∗, Quentin Garrido∗, Russell Howes∗, Mojtaba
-Komeili∗, Matthew Muckley∗, Ammar Rizvi∗, Claire Roberts∗, Koustuv Sinha∗, Artem Zholus*,
-Sergio Arnaud*, Abha Gejji*, Ada Martin*, Francois Robert Hogan*, Daniel Dugas*, Piotr
-Bojanowski, Vasil Khalidov, Patrick Labatut, Francisco Massa, Marc Szafraniec, Kapil
-Krishnakumar, Yong Li, Xiaodong Ma, Sarath Chandar, Franziska Meier*, Yann LeCun*, Michael
-Rabbat*, Nicolas Ballas*
+* **拒绝将“任务底座”与“物理底座”拆分**：所有任务均内生于同一统一物理流形 $\mathcal{Z}_k$ 上的势能场 $U_\tau$，而非独立构建脱离物理规律的任务表征空间。
 
-*Core Team
+* 物理状态通过解耦的多槽位适配器 `PhysicalSlotAdapter` 组织为统一物理流形 $\mathbf{z} \in \mathbb{R}^{T \times M \times d_s}$；具体任务仅诱导流形上的**局部黎曼度量收缩算子**：
 
-[[`Paper`](https://arxiv.org/abs/2506.09985)] [[`Blog`](https://ai.meta.com/blog/v-jepa-2-world-model-benchmarks)] [[`BibTex`](#Citation)]
+  $$
+  \Pi_\tau(\mathbf{z}; \mathbf{w}_\tau) = \mathbf{w}_\tau \odot \mathbf{z}, \quad \mathbf{w}_\tau \in [0, 1]^M
+  $$
 
-Official Pytorch codebase for V-JEPA 2, V-JEPA 2-AC, V-JEPA 2.1.
+* 消除了双底座架构中的表征漂移与跨任务切换盲区，同时通过消融模式 `dual_base_stopgrad_ablation` 直接验证一元论相对于“硬截断双底座”的统计优势。
 
-V-JEPA 2 is a self-supervised approach to training video encoders, using internet-scale video data, that attains state-of-the-art performance on motion understanding and human action anticipation tasks. V-JEPA 2-AC is a latent action-conditioned world model post-trained from V-JEPA 2 (using a small amount of robot trajectory interaction data) that solves robot manipulation tasks without environment-specific data collection or task-specific training or calibration.
+### 2. 实用信息增益（PIG）双信号门控与 Noisy-TV 免疫
 
-<p align="center">
-	<img src="assets/flowchart.png" width=100%>
-</p>
+* **活跃槽位（Active Slots）**：依据分布式价值头 `DistributionalValueHead` 对门控权重的有益梯度敏感度，在热力学能量影子价格 $\lambda_E$ 约束下动态剪枝冗余维度。
 
+* **休眠槽位（Dormant Slots）**：被剪枝至 $w_m \approx 0$ 的槽位反向传播梯度消失；`DualSignalPIGGate` 引入**无梯度影子探针（Shadow-Probe Adjusted-**$R^2$**）**，持续评估各休眠物理槽位对提纯后系统性价值残差 $\tilde{e}_t$ 的实用解释力（Value of Information）。
 
+* **天然免疫 Noisy-TV**：高熵随机噪声源虽然不可预测，但对降低任务价值残差毫无贡献（$\text{Adjusted-}R^2 \le 0$），因此不会被误招募；而当任务切换导致原本休眠的物理因子突然变得关键时，该槽位会被迅速唤醒。
 
-## V-JEPA 2.1 Pre-training
+### 3. 四时间尺度奇异摄动解耦（$\tau_{\text{inv}} \ll \tau_{\text{gate}} \ll \tau_{\text{phys}} \ll \tau_{\text{meta}}$）
 
-Lorenzo Mur-Labadia, Matthew Muckley, Amir Bar, Mahmoud Assran, Koustuv Sinha, Michael
-Rabbat, Yann LeCun, Nicolas Ballas, Adrien Bardes
+为破解“动力学预测—特征门控—物理表征学习—元结构演化”耦合闭环的发散风险，系统严格按四个分离的时间尺度运行：
 
-[[`Paper`](https://arxiv.org/abs/TODO)] [[`BibTex`](#Citation)]
+| 时间尺度 | 核心模块 | 职责与机制 |
+| ----- | ----- | ----- |
+| **快环** $\tau_{\text{inv}}$ | `FastLoopDynamicsInversion` | 基于对角 Gauss-Newton / Levenberg-Marquardt 的动力学即融合（Dynamics-as-Fusion）在线状态反演；结合认知不确定性调制动力学先验精度与 Cauchy 鲁棒核，在视觉重度遮挡时自动降低视觉权重并输出 Joint Fisher 迹与收缩率 $\hat{\rho}$。 |
+| **中环** $\tau_{\text{gate}}$ | `DualSignalPIGGate` + `DistributionalValueHead` | 以 `gate_interval` 周期更新局部度量门控 $\mathbf{w}_\tau$，并基于集成价值头分离认知不确定性（Epistemic）与偶然不确定性（Aleatoric）。 |
+| **慢环** $\tau_{\text{phys}}$ | `EpistemicVisionTransformerPredictorAC` + `SurpriseGatedPlasticityController` | 以 `phys_interval` 周期执行多头动作条件潜空间预测与物理槽位重构；引入**惊喜门控可塑性** $\gamma_{\text{plast}}(t)$，仅在系统性残差高且门控增益充分时允许任务信号微调物理流形，防止灾难性遗忘。 |
+| **超慢环** $\tau_{\text{meta}}$ | `ThermodynamicBudgetMonitor` + `DualFalsificationEngine` | 持续追踪非平衡热力学预算 $B(t) > 0$，低能量时自动节流快环反演步数；以 `meta_interval` 周期执行**双重证伪**：认知证伪 $\Phi_{\text{epistemic}} \to \mathcal{U}_{\text{epi}}$（重构坍塌/闲置物理槽位），生存与 Goodhart 证伪 $\Phi_{\text{viability}} \to \mathcal{U}_{\text{val}}$（重校准能量影子价格 $\lambda_E$ 与风险厌恶系数 $\beta_{\text{epi}}$）。 |
 
-V-JEPA 2.1 improves the training recipe to focus on learning high-quality and temporally consistent dense features, as higlighted by PCA visualizations:
+### 4. 风险与热力学感知的潜空间规划（Latent CEM/MPC）
 
-<p align="center">
-	<img src="assets/teaser_screenshot_5dice.png" width=100%>
-</p>
+* `PIGLatentMPCPlanner` 直接在度量投影后的物理流形 $\Pi_\tau(\hat{\mathbf{z}}; \mathbf{w}_\tau)$ 上执行连续动作交叉熵规划（CEM），联合优化任务目标（或目标槽位距离）、认知不确定性惩罚与动作能耗：
 
-The V-JEPA 2.1 approach leverages: (1) **Dense Predictive Loss**, a masking-based
-self-supervision objective where all tokens (both visible/context and masked tokens) contribute to the
-self-supervised training loss; (2) **Deep Self-Supervision**, which applies the self-supervised loss at multiple
-intermediate representations of the encoder models; (3) **Multi-Modal Tokenizers** for images and videos;
-and we show that our approach benefit from (4) **Model and data scaling**.
+  $$
+  \mathbf{a}^* = \arg\max_{\mathbf{a}} \; \mathbb{E}\Big[ J_{k,\tau}(\hat{\mathbf{z}}(\mathbf{a})) - \beta_{\text{epi}}\,\sigma^2_{\text{epi}}(\mathbf{a}) - \beta_E \Vert{}\mathbf{a}\Vert{}^2 \Big]
+  $$
 
-<p align="center">
-	<img src="assets/architecture_vjepa2_1.jpg" width=100%>
-</p>
+## 与原生 V-JEPA 2-AC 的核心架构对比
 
-V-JEPA 2.1 performance across dense and global prediction tasks:
+| 能力维度 | 原生 V-JEPA 2-AC | **PIG-JEPA（本项目）** |
+| ----- | ----- | ----- |
+| 物理表征与任务关系 | 静态冻结编码器 + 外接下游探针/规划 | **物理一元论统一流形 + 任务内生局部黎曼度量** $\mathbf{w}_\tau \odot \mathbf{z}$ |
+| 预测器不确定性 | 单点确定性预测 | **集成多头 `EpistemicVisionTransformerPredictorAC`（认知 + 偶然方差分离）** |
+| 多模态融合与抗遮挡 | 前向开环编码，遮挡易漂移 | **Gauss-Newton/LM 快环反演 + Cauchy 鲁棒加权 + Fisher/**$\hat{\rho}$ **收缩诊断** |
+| 特征选择与任务切换 | 无自适应剪枝/招募机制 | **PIG 双信号门控（活跃梯度剪枝 + 休眠影子探针招募，免疫 Noisy-TV）** |
+| 闭环更新稳定性 | 无时间尺度隔离 | **四时间尺度奇异摄动解耦 + 惊喜门控可塑性** $\gamma_{\text{plast}}(t)$ |
+| 资源与元演化机制 | 无能耗约束与证伪机制 | **热力学预算** $B(t)$ **动态节流 + 双重证伪（**$\Phi_{\text{epistemic}}, \Phi_{\text{viability}}$ **/ Goodhart 检测）** |
+| 官方权重兼容性 | — | **100% 兼容官方 `VisionTransformer` 与 `VisionTransformerPredictorAC` 权重热启动** |
 
-<p align="center">
-	<img src="assets/bars_teaser_tikz-1.png" width=100%>
-</p>
+## 核心目录与模块清单
 
+```
+pig_jepa/
+├── src/models/pig_jepa/                 # PIG-JEPA 核心理论与神经网络模块
+│   ├── physical_slots.py                # 统一物理流形槽位适配器、多模态解码、去相关与槽位重构 (U_epi)
+│   ├── epistemic_ac_predictor.py        # 继承官方 V-JEPA 2-AC 的认知/偶然不确定性集成预测器
+│   ├── fast_loop_inversion.py           # 对角 Gauss-Newton/LM 快环反演、Cauchy 抗遮挡、Fisher 迹与收缩率
+│   ├── pig_gate_and_plasticity.py       # PIG 双信号度量门控、分布式集成价值头、惊喜门控可塑性控制器
+│   ├── thermodynamic_meta.py            # 热力学预算监控 B(t)、动态算力节流、双重证伪引擎与 Goodhart 检测
+│   ├── mpc_planner.py                     # 风险与能耗感知的潜空间 CEM/MPC 规划器
+│   └── pig_vjepa2_system.py             # 端到端四时间尺度系统 PIGVJEPA2WorldModel 及检查点管理
+├── configs/train/pig_jepa_ac.yaml       # 全参数 YAML 配置（数据、模型、优化、热力学、规划器）
+├── app/pig_jepa/
+│   ├── dataset.py                       # 物理视频流（含 Phase 1→2 任务突变、Noisy-TV、遮挡）与 .npz 轨迹加载器
+│   ├── train.py                         # 生产级训练脚本（余弦 LR/EMA、AMP、17 项指标 CSV 日志、断点续训）
+│   ├── eval.py                          # 6 协议综合评测脚本（清净/遮挡 MSE、Fisher/rho、开闭环漂移、CEM 规划、预算）
+│   ├── benchmark.py                     # 4 模型同种子消融基准套件（输出 CSV、Markdown 对比表与柱状图）
+│   └── visualize.py                     # 四联训练诊断仪表盘与消融对比柱状图生成器
+├── tests/test_pig_jepa_integration.py   # 6 项端到端单元与集成测试（覆盖官方权重热启动与全部四时间尺度）
+├── scripts/run_pig_jepa_pipeline.sh     # 一键全流程脚本（测试 → 训练 → 评测 → 消融基准 → 可视化）
+└── README_VJEPA2_UPSTREAM.md            # 上游 Meta V-JEPA 2 原始说明文档备份
+```
 
-## V-JEPA 2 Pre-training
+## 快速开始
 
-**(Top)** The encoder and predictor are pre-trained through self-supervised learning from video using a masked latent feature prediction objective, leveraging abundant natural videos to bootstrap physical world understanding and prediction. **(Bottom)** Performance of V-JEPA 2 on downstream understanding and prediction tasks.
+### 1. 克隆仓库与安装依赖
 
-<img align="left" src="https://github.com/user-attachments/assets/914942d8-6a1e-409d-86ff-ff856b7346ab" width=65%>&nbsp;
-<table>
-  <tr>
-    <th colspan="1">Benchmark</th>
-    <th colspan="1">V-JEPA 2</th>
-    <th colspan="1">Previous Best</th>
-  </tr>
-  <tr>
-    <td>EK100</td>
-    <td>39.7%</td>
-    <td>27.6% (PlausiVL)</td>
-  </tr>
-  <tr>
-    <td>SSv2 (Probe)</td>
-    <td>77.3%</td>
-    <td>69.7% (InternVideo2-1B)</td>
-  </tr>
-  <tr>
-    <td>Diving48 (Probe)</td>
-    <td>90.2%</td>
-    <td>86.4% (InternVideo2-1B)</td>
-  </tr>
-  <tr>
-    <td>MVP (Video QA)</td>
-    <td>44.5%</td>
-    <td>39.9% (InternVL-2.5)</td>
-  </tr>
-  <tr>
-    <td>TempCompass (Video QA)</td>
-    <td>76.9%</td>
-    <td>75.3% (Tarsier 2)</td>
-  </tr>
-</table>
+```bash
+git clone https://github.com/STARKDFOREVER/pig_jepa.git
+cd pig_jepa
+pip install torch torchvision numpy scipy matplotlib pyyaml timm einops
+```
 
-## V-JEPA 2-AC Post-training
+### 2. 一键运行完整流水线（测试 → 训练 → 评测 → 4 模型消融 → 绘图）
 
-**(Top)** After post-training with a small amount of robot data, we can deploy the model on a robot arm in new environments, and tackle foundational tasks like reaching, grasping, and pick-and-place by planning from image goals. **(Bottom)** Performance on robot manipulation tasks using a Franka arm, with input provided through a monocular RGB camera.
+```bash
+bash scripts/run_pig_jepa_pipeline.sh
+```
 
-<img align="left" src="https://github.com/user-attachments/assets/c5d42221-0102-4216-911d-061a4369a805" width=65%>&nbsp;
-<table>
-  <tr>
-    <th colspan="1"></th>
-    <th colspan="1"></th>
-    <th colspan="2">Grasp</th>
-    <th colspan="2">Pick-and-Place</th>
-  </tr>
-  <tr>
-    <th colspan="1">Method</th>
-    <th colspan="1">Reach</th>
-    <th colspan="1">Cup</th>
-    <th colspan="1">Box</th>
-    <th colspan="1">Cup</th>
-    <th colspan="1">Box</th>
-  </tr>
-  <tr>
-    <td>Octo</td>
-    <td>100%</td>
-    <td>10%</td>
-    <td>0%</td>
-    <td>10%</td>
-    <td>10%</td>
-  </tr>
-  <tr>
-    <td>Cosmos</td>
-    <td>80%</td>
-    <td>0%</td>
-    <td>20%</td>
-    <td>0%</td>
-    <td>0%</td>
-  </tr>
-  <tr>
-    <td>VJEPA 2-AC</td>
-    <td>100%</td>
-    <td>60%</td>
-    <td>20%</td>
-    <td>80%</td>
-    <td>50%</td>
-  </tr>
-</table>
+运行完成后将在 `runs/` 下生成：
 
+* `runs/pig_jepa_ac/ckpt_final.pt` 与 `train_metrics.csv`（完整 17 项四时间尺度在线指标）
+* `runs/pig_jepa_ac/eval_report.json`（6 协议综合评测报告）
+* `runs/pig_jepa_ac/train_dashboard.png`（价值误差、收缩率 $\hat{\rho}$、惊喜可塑性、活跃槽位数、热力学预算 $B(t)$ 四联图）
+* `runs/benchmark/benchmark_summary.md`、`benchmark_results.csv` 与 `bench_chart.png`
 
+### 3. 分阶段独立运行
 
+```bash
+# 1) 集成测试（验证官方 V-JEPA 2-AC 热启动、PIG 门控、Noisy-TV 免疫、快环反演、热力学与双重证伪、CEM 规划）
+python3 tests/test_pig_jepa_integration.py
 
+# 2) YAML 驱动训练（支持 CLI 覆盖步数、batch size 与设备）
+python3 app/pig_jepa/train.py --config configs/train/pig_jepa_ac.yaml --steps 120 --device auto
 
-## Models
+# 3) 检查点综合评测
+python3 app/pig_jepa/eval.py --ckpt runs/pig_jepa_ac/ckpt_final.pt --out runs/pig_jepa_ac/eval_report.json
 
-### V-JEPA 2 and V-JEPA 2.1
+# 4) 4 模型消融对比基准
+python3 app/pig_jepa/benchmark.py --steps 80 --seeds 42 43 --out-dir runs/benchmark
 
-#### HuggingFace
+# 5) 绘制训练诊断面板与消融对比图
+python3 app/pig_jepa/visualize.py --train-csv runs/pig_jepa_ac/train_metrics.csv --out runs/pig_jepa_ac/train_dashboard.png
+python3 app/pig_jepa/visualize.py --bench-csv runs/benchmark/benchmark_results.csv --out runs/benchmark/bench_chart.png
+```
 
-See our HuggingFace [collection](https://huggingface.co/collections/facebook/v-jepa-2-6841bad8413014e185b497a6) for V-JEPA 2.
-
-#### V-JEPA 2 Pretrained Checkpoints
-
-<table>
-  <tr>
-    <th colspan="1">Model</th>
-    <th colspan="1">#Parameters</th>
-    <th colspan="1">Resolution</th>
-    <th colspan="1">Download Link</th>
-    <th colspan="1">Pretraining Config</th>
-  </tr>
-  <tr>
-    <td>ViT-L/16</td>
-    <td>300M</td>
-    <td>256</td>
-    <td><a href="https://dl.fbaipublicfiles.com/vjepa2/vitl.pt">checkpoint</a></td>
-    <td><a href="configs/train/vitl16">configs</a></td>
-  </tr>
-  <tr>
-    <td>ViT-H/16</td>
-    <td>600M</td>
-    <td>256</td>
-    <td><a href="https://dl.fbaipublicfiles.com/vjepa2/vith.pt">checkpoint</a></td>
-    <td><a href="configs/train/vith16/">configs</a></td>
-  </tr>
-  <tr>
-    <td>ViT-g/16</td>
-    <td>1B</td>
-    <td>256</td>
-    <td><a href="https://dl.fbaipublicfiles.com/vjepa2/vitg.pt">checkpoint</a></td>
-    <td><a href="configs/train/vitg16">configs</a></td>
-  </tr>
-  <tr>
-    <td>ViT-g/16<sub>384</sub></td>
-    <td>1B</td>
-    <td>384</td>
-    <td><a href="https://dl.fbaipublicfiles.com/vjepa2/vitg-384.pt">checkpoint</a></td>
-    <td><a href="configs/train/vitg16">configs</a></td>
-  </tr>
-</table>
-
-#### V-JEPA 2.1 Pretrained Checkpoints
-
-<table>
-  <tr>
-    <th colspan="1">Model</th>
-    <th colspan="1">#Parameters</th>
-    <th colspan="1">Resolution</th>
-    <th colspan="1">Download Link</th>
-    <th colspan="1">Pretraining Config</th>
-  </tr>
-
-  <tr>
-    <td>ViT-B/16</td>
-    <td>80M</td>
-    <td>384</td>
-    <td><a href="https://dl.fbaipublicfiles.com/vjepa2/vjepa2_1_vitb_dist_vitG_384.pt">checkpoint</a></td>
-    <td><a href="configs/train_2_1/vitb16">configs</a></td>
-  </tr>
-
-  <tr>
-    <td>ViT-L/16</td>
-    <td>300M</td>
-    <td>384</td>
-    <td><a href="https://dl.fbaipublicfiles.com/vjepa2/vjepa2_1_vitl_dist_vitG_384.pt">checkpoint</a></td>
-    <td><a href="configs/train_2_1/vitl16">configs</a></td>
-  </tr>
-
-  <tr>
-    <td>ViT-g/16</td>
-    <td>1B</td>
-    <td>384</td>
-    <td><a href="https://dl.fbaipublicfiles.com/vjepa2/vjepa2_1_vitg_384.pt">checkpoint</a></td>
-    <td><a href="configs/train_2_1/vitg16">configs</a></td>
-  </tr>
-
-  <tr>
-    <td>ViT-G/16</td>
-    <td>2B</td>
-    <td>384</td>
-    <td><a href="https://dl.fbaipublicfiles.com/vjepa2/vjepa2_1_vitG_384.pt">checkpoint</a></td>
-    <td><a href="configs/train_2_1/vitG16">configs</a></td>
-  </tr>
-</table>
-
-
-#### Pretrained backbones (via PyTorch Hub)
-
-Please install [Pytorch](https://pytorch.org/get-started/locally/), [timm](https://pypi.org/project/timm/) and [einops](https://pypi.org/project/einops/) locally, then run the following to load each model. Installing Pytorch with CUDA support is strongly recommended.
+### 4. Python API 最小调用与官方权重热启动
 
 ```python
 import torch
+from src.models.pig_jepa import PIGVJEPA2Config, PIGVJEPA2WorldModel, ThermodynamicConfig
 
-# preprocessor
-processor = torch.hub.load('facebookresearch/vjepa2', 'vjepa2_preprocessor')
-# models
-# V-JEPA 2
-vjepa2_vit_large = torch.hub.load('facebookresearch/vjepa2', 'vjepa2_vit_large')
-vjepa2_vit_huge = torch.hub.load('facebookresearch/vjepa2', 'vjepa2_vit_huge')
-vjepa2_vit_giant = torch.hub.load('facebookresearch/vjepa2', 'vjepa2_vit_giant')
-vjepa2_vit_giant_384 = torch.hub.load('facebookresearch/vjepa2', 'vjepa2_vit_giant_384')
-# V-JEPA 2.1
-vjepa2_1_vit_base_384 = torch.hub.load('facebookresearch/vjepa2', 'vjepa2_1_vit_base_384')
-vjepa2_1_vit_large_384 = torch.hub.load('facebookresearch/vjepa2', 'vjepa2_1_vit_large_384')
-vjepa2_1_vit_giant_384 = torch.hub.load('facebookresearch/vjepa2', 'vjepa2_1_vit_giant_384')
-vjepa2_1_vit_gigantic_384 = torch.hub.load('facebookresearch/vjepa2', 'vjepa2_1_vit_gigantic_384')
+cfg = PIGVJEPA2Config(img_size=(64, 64), num_frames=4, num_slots=6, slot_dim=32, inv_steps=3)
+thermo_cfg = ThermodynamicConfig(initial_budget=100.0, warning_budget=35.0, critical_budget=15.0)
+model = PIGVJEPA2WorldModel(cfg, thermo_cfg=thermo_cfg)
 
+# 可选：加载官方 Meta V-JEPA 2 / V-JEPA 2-AC 预训练权重热启动
+# model.load_official_vjepa2_weights(encoder_ckpt="path/to/vit.pt", ac_predictor_ckpt="path/to/ac_pred.pt")
+
+opt_phys = torch.optim.AdamW(model.physical_parameters(), lr=cfg.lr_phys)
+opt_val = torch.optim.AdamW(model.value_parameters(), lr=cfg.lr_value)
+
+# 单步四时间尺度在线更新
+metrics = model.step_online(video, actions, states, target_values, opt_phys, opt_val, step=0)
+
+# 风险与热力学感知潜空间 CEM 规划
+best_actions, plan_info = model.plan_actions(video, states)
 ```
 
-#### Pretrained checkpoints on Huggingface
+## 4 模型消融实验设计（`app/pig_jepa/benchmark.py`）
 
-You can also use our pretrained checkpoints on [Huggingface for V-JEPA 2](https://huggingface.co/collections/facebook/v-jepa-2-6841bad8413014e185b497a6).
+为严格验证每一项理论改进的独立贡献，基准套件在相同随机种子与物理视频流（含 Phase 1 $\to$ Phase 2 任务突变、Noisy-TV 干扰与随机视觉遮挡）下对以下 4 个变体进行对照评估：
 
-```python
-from transformers import AutoVideoProcessor, AutoModel
+1. **`Vanilla_VJEPA2_AC`**：官方 `VisionTransformer + VisionTransformerPredictorAC` 基线（无 PIG 门控、无快环反演、单头预测）。
+2. **`DualBase_StopGrad`**：双底座硬截断消融（阻断任务误差对物理流形的惊喜门控可塑性），用于验证物理一元论的必要性。
+3. **`PIG_No_Inversion`**：保留 PIG 门控与惊喜可塑性，但关闭快环 Gauss-Newton/Cauchy 反演，用于验证闭环收缩与抗遮挡贡献。
+4. **`Full_PIG_VJEPA2`**：完整的四时间尺度物理一元论 PIG-JEPA 系统。
 
-hf_repo = "facebook/vjepa2-vitg-fpc64-256"
-# facebook/vjepa2-vitl-fpc64-256
-# facebook/vjepa2-vith-fpc64-256
-# facebook/vjepa2-vitg-fpc64-256
-# facebook/vjepa2-vitg-fpc64-384
+## 上游骨干与开源协议
 
-model = AutoModel.from_pretrained(hf_repo)
-processor = AutoVideoProcessor.from_pretrained(hf_repo)
-```
-
-#### Evaluation Attentive Probes
-
-We share the trained attentive probes for two of our visual understanding evals (Something-Something v2 and Diving48) and the action anticipation eval EPIC-KITCHENS-100.
-
-<table>
-  <tr>
-    <th colspan="1">Model</th>
-    <th colspan="4">SSv2</th>
-    <th colspan="4">Diving48</th>
-    <th colspan="4">EK100</th>
-  </tr>
-  <tr>
-    <th colspan="1"></th>
-    <th colspan="1">Checkpoint</th>
-    <th colspan="1">Training Config</th>
-    <th colspan="1">Inference Config</th>
-    <th colspan="1">Result</th>
-    <th colspan="1">Checkpoint</th>
-    <th colspan="1">Training Config</th>
-    <th colspan="1">Inference Config</th>
-    <th colspan="1">Result</th>
-    <th colspan="1">Checkpoint</th>
-    <th colspan="1">Training Config</th>
-    <th colspan="1">Inference Config</th>
-    <th colspan="1">Result</th>
-  </tr>
-  <tr>
-    <td>ViT-L/16</td>
-    <td><a href="https://dl.fbaipublicfiles.com/vjepa2/evals/ssv2-vitl-16x2x3.pt">checkpoint</a></td>
-    <td><a href="configs/eval/vitl/ssv2.yaml">config</a></td>
-    <td><a href="configs/inference/vitl/ssv2.yaml">config</a></td>
-    <td>73.7%</td>
-    <td><a href="https://dl.fbaipublicfiles.com/vjepa2/evals/diving48-vitl-256.pt">checkpoint</a></td>
-    <td><a href="configs/eval/vitl/diving48.yaml">config</a></td>
-    <td><a href="configs/inference/vitl/diving48.yaml">config</a></td>
-    <td>89.0%</td>
-    <td><a href="https://dl.fbaipublicfiles.com/vjepa2/evals/ek100-vitl-256.pt">checkpoint</a></td>
-    <td><a href="configs/eval/vitl/ek100.yaml">config</a></td>
-    <td><a href="configs/inference/vitl/ek100.yaml">config</a></td>
-    <td>32.7 R@5</td>
-  </tr>
-  <tr>
-    <td>ViT-g/16<sub>384</td>
-    <td><a href="https://dl.fbaipublicfiles.com/vjepa2/evals/ssv2-vitg-384-64x2x3.pt">checkpoint</a></td>
-    <td><a href="configs/eval/vitg-384/ssv2.yaml">config</a></td>
-    <td><a href="configs/inference/vitg-384/ssv2.yaml">config</a></td>
-    <td>77.3%</td>
-    <td><a href="https://dl.fbaipublicfiles.com/vjepa2/evals/diving48-vitg-384-32x4x3.pt">checkpoint</a></td>
-    <td><a href="configs/eval/vitg-384/diving48.yaml">config</a></td>
-    <td><a href="configs/inference/vitg-384/diving48.yaml">config</a></td>
-    <td>90.2%</td>
-    <td><a href="https://dl.fbaipublicfiles.com/vjepa2/evals/ek100-vitg-384.pt">checkpoint</a></td>
-    <td><a href="configs/eval/vitg-384/ek100.yaml">config</a></td>
-    <td><a href="configs/inference/vitg-384/ek100.yaml">config</a></td>
-    <td>39.7 R@5</td>
-  </tr>
-</table>
-
-### V-JEPA 2-AC
-
-Our action-conditioned checkpoint was trained from the ViT-g encoder.
-<table>
-  <tr>
-    <th colspan="1">Model</th>
-    <th colspan="1">Download Link</th>
-    <th colspan="1">Training Config</th>
-  </tr>
-  <tr>
-    <td>ViT-g/16</td>
-    <td><a href="https://dl.fbaipublicfiles.com/vjepa2/vjepa2-ac-vitg.pt">checkpoint</a></td>
-    <td><a href="configs/train/vitg16/droid-256px-8f.yaml">config</a></td>
-  </tr>
-</table>
-
-#### Pretrained action-conditioned backbone (via PyTorch Hub)
-
-Please install [Pytorch](https://pytorch.org/get-started/locally/), [timm](https://pypi.org/project/timm/) and [einops](https://pypi.org/project/einops/) locally, then run the following to load each model. Installing Pytorch with CUDA support is strongly recommended.
-
-```python
-import torch
-
-vjepa2_encoder, vjepa2_ac_predictor = torch.hub.load('facebookresearch/vjepa2', 'vjepa2_ac_vit_giant')
-```
-
-
-See [energy_landscape_example.ipynb](notebooks/energy_landscape_example.ipynb) for an example notebook computing the energy landscape of the pretrained action-conditioned backbone using a robot trajectory collected from our lab.
-To run this notebook, you'll need to additionally install [Jupyter](https://jupyter.org/install) and [Scipy](https://scipy.org/install/) in your conda environment.
-
-
-
-## Getting Started
-
-### Setup
-
-```
-conda create -n vjepa2-312 python=3.12
-conda activate vjepa2-312
-pip install .  # or `pip install -e .` for development mode
-```
-
-**Note to macOS users:** V-JEPA 2 relies on [`decord`](https://github.com/dmlc/decord), which does not support macOS (and, unfortunately, is also no longer under development). In order to run the V-JEPA 2 code on macOS, you will need a different `decord` implementation. We do not make specific recommendations, although some users have reported the use of [`eva-decord`](https://github.com/georgia-tech-db/eva-decord) (see [PR 1](https://github.com/facebookresearch/vjepa2/pull/1)) or [`decord2`](https://github.com/johnnynunez/decord2) (see [PR 31](https://github.com/facebookresearch/vjepa2/pull/31)).  We leave the selection of the `decord` package up to the user's discretion.
-
-### Usage Demo
-
-See [vjepa2_demo.ipynb](notebooks/vjepa2_demo.ipynb) [(Colab Link)](https://colab.research.google.com/github/facebookresearch/vjepa2/blob/main/notebooks/vjepa2_demo.ipynb) or [vjepa2_demo.py](notebooks/vjepa2_demo.py) for an example of how to load both the HuggingFace and PyTorch V-JEPA 2 models and run inference on a sample video to get a sample classification result.
-
-The script assumes the presence of downloaded model checkpoints so you will need to download the model weights and update the corresponding paths in the script. E.g.:
-```
-wget https://dl.fbaipublicfiles.com/vjepa2/vitg-384.pt -P YOUR_DIR
-wget https://dl.fbaipublicfiles.com/vjepa2/evals/ssv2-vitg-384-64x2x3.pt -P YOUR_DIR
-
-# Then update your model paths in vjepa2_demo.py.
-pt_model_path = YOUR_DIR/vitg-384.pt
-classifier_model_path = YOUR_DIR/ssv2-vitg-384-64x2x3.pt
-
-# Then run the script (assumes your machine has a GPU)
-python -m notebooks.vjepa2_demo
-```
-
-### Probe-based evaluation
-
-Probe-based evaluation consists in training an attentive probe on top of frozen V-JEPA 2 features. We provide training scripts for training your own probes, and checkpoints to run inference directly.
-
-#### Training probes
-
-Evaluations can be run either locally, or distributed via SLURM. (Running locally is useful for debugging and validation).
-These sample commands launch Something-Something v2 video classification; other evals are launched by specifying the corresponding config.
-Use provided training configs under "Evaluation Attentive Probes". These configs allow to train multiple probes in parallel with various optimization parameters.
-Change filepaths as needed (e.g. `folder`, `checkpoint`, `dataset_train`, `dataset_val`) to match locations of data and downloaded checkpoints on your local filesystem.
-Change \# nodes and local batch size as needed to not exceed available GPU memory.
-
-##### Local
-
-To run locally, specify the GPUs to use on
-```
-python -m evals.main --fname configs/eval/vitl16/ssv2.yaml \
-  --devices cuda:0 cuda:1
-```
-
-##### Distributed
-
-```
-python -m evals.main_distributed \
-  --fname configs/eval/vitl/ssv2.yaml  \
-  --time 8600 \
-  --account my_account --qos=my_qos
-```
-
-#### Inference from existing probes
-
-Use provided inference configs under [Evaluation Attentive Probes](#evaluation-attentive-probes).
-Download the corresponding checkpoint, rename it to 'latest.pt', and create a folder with the checkpoint inside, with the format matching the variables in the config:
-```
-[folder]/[eval_name]/[tag]/latest.pt
-```
-Then run inference, locally or distributed, using the same evaluation commands as above, but with configs from `configs/inference`.
-
-### Pretraining
-
-Likewise, training can also be run locally or distributed. Pretraining and cooldown training phases are
-run with the same command using different configs.
-These sample commands launch initial training of a ViT-L model. Configs for cooldown (or action-conditioned) training
-can be found in the same directory as the config for initial training.
-
-#### Local
-
-```
-python -m app.main --fname configs/train/vitl16/pretrain-256px-16f.yaml \
-  --devices cuda:0
-```
-
-#### Distributed
-
-```
-python -m app.main_distributed \
-  --fname configs/train/vitl16/pretrain-256px-16f.yaml
-  --time 6000
-  --account my_account --qos=my_qos
-```
-
-### Postraining
-
-Post-training of the action-conditioned model, starting from the pretrained VJEPA 2 backbone, also follows a similar interface, and can be run locally or distributed using [this config](configs/train/vitg16/droid-256px-8f.yaml).
-We post-train the model starting from the ViT-g/16 backbone.
-
-#### Local
-
-```
-python -m app.main --fname configs/train/vitg16/droid-256px-8f.yaml \
-  --devices cuda:0
-```
-
-#### Distributed
-
-```
-python -m app.main_distributed \
-  --fname configs/train/vitg16/droid-256px-8f.yaml
-  --time 6000
-  --account my_account --qos=my_qos
-```
-
-
-## Code Structure
-
-```
-.
-├── app                              # training loops
-│   ├── vjepa                        #   V-JEPA 2 pre-training
-│   ├── vjepa_2_1                    #   V-JEPA 2.1 pre-training
-│   ├── vjepa_droid                  #   training the action-conditioned model
-│   ├── main_distributed.py          #   entrypoint for launch app on slurm cluster
-│   └── main.py                      #   entrypoint for launch app locally on your machine
-├── configs                          # config files with experiment params for training and evaluation
-│   ├── train                        #   pretraining with V-JEPA 2 (phase 1), cooldown (phase 2), and action-conditioned training
-│   ├── train_2_1                    #   pretraining with V-JEPA 2.1 (phase 1), cooldown (phase 2)
-│   └── eval                         #   frozen evaluations
-│   └── inference                    #   inference only frozen evaluations
-├── evals                            # evaluation loops training an attentive probe with frozen backbone...
-│   ├── action_anticipation_frozen   #   action anticipation
-│   ├── image_classification_frozen  #   image understanding
-│   ├── video_classification_frozen  #   video understanding
-│   ├── main_distributed.py          #   entrypoint for distributed evaluations
-│   └── main.py                      #   entrypoint for locally-run evaluations
-├── src                              # the package
-│   ├── datasets                     #   datasets, data loaders, ...
-│   ├── models                       #   model definitions
-│   ├── masks                        #   mask collators, masking utilities, ...
-│   └── utils                        #   shared utilities
-├── tests                            # unit tests for some modules in `src`
-
-```
-
-## License
-
-The majority of V-JEPA 2 is licensed under MIT, however portions of the project are available under separate license terms:
-
-[src/datasets/utils/video/randaugment.py](src/datasets/utils/video/randaugment.py)<br>
-[src/datasets/utils/video/randerase.py](src/datasets/utils/video/randerase.py)<br>
-[src/datasets/utils/worker_init_fn.py](src/datasets/utils/worker_init_fn.py)<br>
-
-are licensed under the Apache 2.0 license.
-
-
-## Citation
-If you find this repository useful in your research, please consider giving a star :star: and cite the papers:
-
-```bibtex
-@article{assran2025vjepa2,
-  title={V-JEPA~2: Self-Supervised Video Models Enable Understanding, Prediction and Planning},
-  author={Assran, Mahmoud and Bardes, Adrien and Fan, David and Garrido, Quentin and Howes, Russell and
-Komeili, Mojtaba and Muckley, Matthew and Rizvi, Ammar and Roberts, Claire and Sinha, Koustuv and Zholus, Artem and
-Arnaud, Sergio and Gejji, Abha and Martin, Ada and Robert Hogan, Francois and Dugas, Daniel and
-Bojanowski, Piotr and Khalidov, Vasil and Labatut, Patrick and Massa, Francisco and Szafraniec, Marc and
-Krishnakumar, Kapil and Li, Yong and Ma, Xiaodong and Chandar, Sarath and Meier, Franziska and LeCun, Yann and
-Rabbat, Michael and Ballas, Nicolas},
-  journal={arXiv preprint arXiv:2506.09985},
-  year={2025}
-}
-```
-
-```bibtex
-@article{murlabadia2026vjepa2_1,
-  title={V-JEPA 2.1: Unlocking Dense Features in Video Self-Supervised Learning},
-  author={Mur-Labadia, Lorenzo and Muckley, Matthew and Bar, Amir and Assran, Mahmoud and
-Sinha, Koustuv and Rabbat, Michael and LeCun, Yann and Ballas, Nicolas and Bardes, Adrien},
-  journal={arXiv preprint arXiv:2603.14482},
-  year={2026}
-}
-```
+本项目的底层视频编码器（`src/models/vision_transformer.py`）与动作条件预测器基类（`src/models/ac_predictor.py`）基于 Meta AI 开源的 [facebookresearch/vjepa2](https://github.com/facebookresearch/vjepa2) 构建，原始项目说明已保留于 `README_VJEPA2_UPSTREAM.md`。本项目沿用仓库原有开源协议。
